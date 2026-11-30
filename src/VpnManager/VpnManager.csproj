@@ -8,6 +8,7 @@
         <UseWPF>true</UseWPF>
         <UseWindowsForms>true</UseWindowsForms>
         <ApplicationIcon>app.ico</ApplicationIcon>
+        <Version>1.0.0</Version>
         <!-- Экономия памяти: без фонового GC-потока и без динамического PGO-инструментирования -->
         <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
         <TieredPGO>false</TieredPGO>

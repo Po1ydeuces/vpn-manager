@@ -110,7 +110,7 @@ public static class ModernMenu {
 			g.SmoothingMode = SmoothingMode.AntiAlias;
 			var r = e.ArrowRectangle;
 			float cx = r.Left + r.Width / 2f, cy = r.Top + r.Height / 2f;
-			using var pen = new Pen(e.Item.Enabled ? Text : _muted, 1.3f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+			using var pen = new Pen(e.Item is { Enabled: false } ? _muted : Text, 1.3f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
 			g.DrawLines(pen, new[] { new PointF(cx - 1.5f, cy - 3.5f), new PointF(cx + 1.5f, cy), new PointF(cx - 1.5f, cy + 3.5f) });
 		}
 
