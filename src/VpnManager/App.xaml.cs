@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using VpnManager.External;
 using VpnManager.Localization;
 using VpnManager.Logging;
 using VpnManager.Ras;
@@ -34,7 +35,8 @@ public partial class App : Application {
 
 		var store = new JsonSettingsStore();
 		Loc.SetLanguage(store.Load().Language);
-		var vm = new MainViewModel(new RasService(), store: store, log: new FileConnectionLog());
+		var vm = new MainViewModel(new RasService(), store: store, log: new FileConnectionLog(),
+			external: new AdapterVpnSource());
 		var popup = new PopupWindow(vm);
 		_tray = new TrayHost(vm, popup);
 	}

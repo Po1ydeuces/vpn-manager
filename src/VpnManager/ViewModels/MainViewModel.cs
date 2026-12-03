@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using VpnManager.External;
 using VpnManager.Localization;
 using VpnManager.Logging;
 using VpnManager.Ras;
@@ -14,22 +15,34 @@ public class MainViewModel : ViewModelBase {
 	private readonly AppSettings _settings;
 	private readonly TimeSpan? _reconnectDelay;
 	private readonly IConnectionLog _log;
+	private readonly IExternalVpnSource? _external;
+	private bool _hasExternal;
 	private bool _isEmpty = true;
 	private bool _anyConnected;
 	private ICommand? _connectAll;
 	private ICommand? _disconnectAll;
 
 	public MainViewModel(IRasService ras, TimeProvider? time = null, ISettingsStore? store = null,
-		TimeSpan? reconnectDelay = null, IConnectionLog? log = null) {
+		TimeSpan? reconnectDelay = null, IConnectionLog? log = null,
+		IExternalVpnSource? external = null) {
 		_ras = ras;
 		_time = time ?? TimeProvider.System;
 		_store = store ?? new MemorySettingsStore();
 		_settings = _store.Load();
 		_reconnectDelay = reconnectDelay;
 		_log = log ?? new NullConnectionLog();
+		_external = external;
 	}
 
 	public ObservableCollection<VpnItemViewModel> Items { get; } = new();
+
+	/// <summary>Сторонние VPN: только показ, в трее, настройках и командах не участвуют.</summary>
+	public ObservableCollection<ExternalVpnItemViewModel> ExternalItems { get; } = new();
+
+	public bool HasExternal {
+		get => _hasExternal;
+		private set => Set(ref _hasExternal, value);
+	}
 
 	public bool IsEmpty {
 		get => _isEmpty;
@@ -91,10 +104,12 @@ public class MainViewModel : ViewModelBase {
 		Raise(nameof(DisconnectAllTip));
 		Raise(nameof(SettingsTip));
 		foreach (var item in Items) item.RefreshStrings();
+		foreach (var item in ExternalItems) item.RefreshStrings();
 	}
 
 	/// <summary>Один шаг опроса на вызывающем потоке (для тестов).</summary>
 	public void Refresh() {
+		ApplyExternal(ReadExternal());
 		Apply(_ras.GetEntries());
 	}
 
@@ -103,8 +118,43 @@ public class MainViewModel : ViewModelBase {
 	/// RAS-вызовы могут блокироваться, пока идёт RasDial/RasHangUp, поэтому UI-поток их не делает.
 	/// </summary>
 	public async Task RefreshAsync() {
-		var entries = await Task.Run(_ras.GetEntries);
+		var (entries, external) = await Task.Run(() => (_ras.GetEntries(), ReadExternal()));
+		ApplyExternal(external);
 		Apply(entries);
+	}
+
+	// Сбой чтения адаптеров не должен останавливать обновление Windows-профилей.
+	private IReadOnlyList<ExternalVpn> ReadExternal() {
+		try {
+			return _external?.GetActive() ?? Array.Empty<ExternalVpn>();
+		} catch (Exception) {
+			return Array.Empty<ExternalVpn>();
+		}
+	}
+
+	private void ApplyExternal(IReadOnlyList<ExternalVpn> entries) {
+		for (var i = ExternalItems.Count - 1; i >= 0; i--)
+			if (!entries.Any(e => e.Id == ExternalItems[i].Id))
+				ExternalItems.RemoveAt(i);
+
+		foreach (var entry in entries.OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)) {
+			var item = ExternalItems.FirstOrDefault(x => x.Id == entry.Id);
+			if (item == null) {
+				item = new ExternalVpnItemViewModel(entry.Id, _time);
+				item.Apply(entry);
+				var at = ExternalItems.TakeWhile(x =>
+					StringComparer.CurrentCultureIgnoreCase.Compare(x.Name, item.Name) <= 0).Count();
+				ExternalItems.Insert(at, item);
+			} else {
+				item.Apply(entry);
+			}
+		}
+
+		HasExternal = ExternalItems.Count > 0;
+	}
+
+	private void UpdateIsEmpty() {
+		IsEmpty = !HasExternal && Items.All(x => x.IsHidden);
 	}
 
 	private void Apply(IReadOnlyList<VpnEntry> entries) {
@@ -133,7 +183,7 @@ public class MainViewModel : ViewModelBase {
 		}
 
 		Resort();
-		IsEmpty = Items.All(x => x.IsHidden);
+		UpdateIsEmpty();
 		AnyConnected = Items.Any(x => x.State == VpnState.Connected);
 	}
 
@@ -183,7 +233,7 @@ public class MainViewModel : ViewModelBase {
 		_settings.Hidden = Items.Where(x => x.IsHidden).Select(x => x.Name).ToList();
 		_store.Save(_settings);
 		Resort();
-		IsEmpty = Items.All(x => x.IsHidden);
+		UpdateIsEmpty();
 	}
 
 	// Закреплённые сверху, внутри групп по имени. Элементы не пересоздаются, только двигаются.
