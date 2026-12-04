@@ -5,9 +5,12 @@ namespace VpnManager.External;
 public static class ExternalVpnRules {
 	private static readonly string[] Markers = { "WireGuard", "Wintun", "TAP-Windows" };
 
-	/// <summary>Ppp — это RAS-профили Windows, они уже есть в основном списке.</summary>
-	public static bool IsVpnAdapter(string description, NetworkInterfaceType type) {
-		return type != NetworkInterfaceType.Ppp
+	/// <summary>
+	/// Ppp — это RAS-профили Windows, они уже есть в основном списке.
+	/// Без IP-стека — NDIS-фильтры: .NET отдаёт их отдельными адаптерами с тем же описанием и счётчиками.
+	/// </summary>
+	public static bool IsVpnAdapter(string description, NetworkInterfaceType type, bool hasIpStack) {
+		return hasIpStack && type != NetworkInterfaceType.Ppp
 			&& Markers.Any(m => description.Contains(m, StringComparison.OrdinalIgnoreCase));
 	}
 

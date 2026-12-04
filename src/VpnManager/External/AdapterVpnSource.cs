@@ -9,7 +9,8 @@ public class AdapterVpnSource : IExternalVpnSource {
 	public IReadOnlyList<ExternalVpn> GetActive() {
 		var adapters = NetworkInterface.GetAllNetworkInterfaces()
 			.Where(a => a.OperationalStatus == OperationalStatus.Up
-				&& ExternalVpnRules.IsVpnAdapter(a.Description, a.NetworkInterfaceType))
+				&& ExternalVpnRules.IsVpnAdapter(a.Description, a.NetworkInterfaceType,
+					a.Supports(NetworkInterfaceComponent.IPv4) || a.Supports(NetworkInterfaceComponent.IPv6)))
 			.ToList();
 		var result = new List<ExternalVpn>();
 		if (adapters.Count == 0) return result;
